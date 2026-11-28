@@ -826,7 +826,7 @@ flowchart LR
     Password --> Release
     Debug -- "app-debug.apk" --> Emulator["the emulator, and the tests"]
     Release -- "app-release.apk" --> Phone["Tony's phone"]
-    Release -- "app-release.apk" --> GitHub["a GitHub Release, tagged mvp1 *"]
+    Release -- "app-release.apk" --> GitHub["a GitHub Release, tagged mvp1"]
     GitHub -- "downloaded, installed" --> Phones["anyone's phone"]
 
     classDef new fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
@@ -902,7 +902,7 @@ flowchart LR
   Each new version needs a higher `versionCode`, or Android refuses to replace the one installed; `versionName` is
   what Settings shows.
 
-- **A GitHub Release** *, added: a git tag (`mvp1`) with the signed `app-release.apk` attached, the app's public
+- **A GitHub Release**, added: a git tag (`mvp1`) with the signed `app-release.apk` attached, the app's public
   download outside the Play Store. Installing it is sideloading: the phone asks to let the browser or Files app
   "Install unknown apps", and Play Protect may warn about an app it hasn't seen
   ([Alternative distribution](https://developer.android.com/studio/publish#publishing-unknown)).
