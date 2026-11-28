@@ -1,18 +1,22 @@
 # The Android app's architecture
 
 How the app's code maps onto MVVM and Modern Android App Architecture, and how the parts talk to each other.
-Updated at the start of each phase and as it goes; this is **MVP 1, step 10e** (an Android project's README, and
-handing the app out as an APK).
+Updated at the start of each phase and as it goes; this is **MVP 2, phase 1** (tags and "must be" marks, and
+accessibility through Compose semantics), pair-programmed.
 
-Step 10e changes no code. It adds `android/README.md` (what the app is, with screenshots, how to install it from a
-GitHub Release, how to build and test it, and where the code is) and the GitHub Release itself, tagged `mvp1`,
-with the signed `app-release.apk` attached (see [Building and installing](#building-and-installing)).
+Phase 1 brings the game's `m` key to the app: the Tag toggle, in the palette's third row, tags the selected cell or
+untags it, and follows it, reading Untag while the selected cell is tagged. A cell the player tagged has a small
+triangle in each inside corner, and the small digits of a cell that looks tagged are in the solved blue. While
+playing, its marks (what it must be) are bold, with a circle behind them, each in its own place among the small digits (see `../CLAUDE.md`'s Design decisions, An empty
+cell's small digits). The cell's semantics say so too, for TalkBack (see [Tagging a cell](#tagging-a-cell)). Only
+tagged cells show marks until the Settings screen (phase 2) lets the player choose Snyder marks, or every cell as
+tagged. `game/` doesn't change.
 
 The app is drawn as an overview, then one section per feature (a screen with its ViewModel and data), each
 through the same layers. Features share only the app's container and the activity that hosts their screens.
 
-Colors: green is new in step 10e, amber is changed in step 10e, uncolored is unchanged. A `*` marks a part not
-written yet. The diagrams step 10e doesn't change are as step 10d left them, with its colors taken off.
+Colors: green is new in phase 1, amber is changed in phase 1, uncolored is unchanged. A `*` marks a part not
+written yet. The diagrams phase 1 doesn't change are as MVP 1 left them, with its colors taken off.
 
 Arrows: solid arrows are calls; dotted arrows are data flowing back, or a class implementing an interface.
 
@@ -252,10 +256,11 @@ flowchart TB
         GameContent --> Board["Stacked, or SideBySide"]
         Board --> GameTopBar["GameTopBar · TopAppBar, overflow menu: New puzzle, How to play, About"]
         Board --> Controls["Controls: MessageArea, ModeSwitch, then CommandPalette beside DigitPad"]
-        Controls --> CommandPalette["CommandPalette: Undo, Erase / Rewind, GuessToggle"]
+        Controls --> CommandPalette["CommandPalette: Undo, Erase / Rewind, GuessToggle / TagToggle*"]
         Controls --> DigitPad["DigitPad · 3x3, the digits left"]
-        Board --> BoardCells["Board, Cell · the outline of the related cells"]
-        Board --> GameColors["GameColors: the game's colors, light and dark"]
+        Board --> BoardCells["Board, Cell · the outline of the related cells · the tag's corners* · the cell's semantics*"]
+        BoardCells --> SmallDigits["SmallDigits*: possible values, marks, looking tagged"]
+        Board --> GameColors["GameColors: the game's colors, light and dark · tagged*"]
         SudokuScreen --> ConfirmDialog["ConfirmDialog"]
         SudokuScreen --> InformDialog["InformDialog"]
         SudokuScreen --> NewPuzzleDialog
@@ -268,7 +273,7 @@ flowchart TB
 
     subgraph VM["ViewModel"]
         direction LR
-        SudokuViewModel --- SudokuUiState
+        SudokuViewModel["SudokuViewModel · onTag()*"] --- SudokuUiState["SudokuUiState · selectedTagged*"]
     end
 
     subgraph DataLayer["Model · data layer · data/"]
@@ -280,15 +285,16 @@ flowchart TB
     subgraph DataSource["Model · data source · game/"]
         direction LR
         PythonGame["PythonGame"] -. implements .-> Game["«interface» Game"]
-        GameEvent
+        GameEvent["GameEvent · CellState: marks, tagged, looksTagged*"]
         FakeGame["FakeGame (tests)"] -. implements .-> Game
-        PythonScreen
-        GameNames["GameNames: GameAction, GameMode, Conflict"]
+        PythonScreen["PythonScreen · showCell(): marks, tagged, looksTagged*"]
+        GameNames["GameNames: GameAction (TAG*), GameMode, Conflict"]
     end
 
     subgraph Python["Python · game thread"]
         direction LR
-        AndroidUI["AndroidUI · switching_to()"] --> Puzzle["Puzzle, Board, Cell"]
+        AndroidUI["AndroidUI · cell_changed(): marks, tagged, looksTagged*"] --> Puzzle["Puzzle, Board, Cell"]
+        AndroidUI --> Screen["Screen · showCell(): marks, tagged, looksTagged*"]
         AndroidUI --> Requests["Request: Act, Save, Answer"]
         AndroidUI --> AutoSave["AutoSave"]
         AutoSave --> SaveFile["SaveFile (game/)"]
@@ -314,6 +320,11 @@ flowchart TB
     PythonScreen -. "GameEvent" .-> PythonGame
     PythonGame -- "Catalog.board(layout), see the layouts feature" --> AndroidUI
     SaveFile -- "writes, reads" --> AutoSaveFile
+
+    classDef new fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
+    classDef changed fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+    class SmallDigits new
+    class CommandPalette,BoardCells,GameColors,SudokuViewModel,SudokuUiState,SudokuScreenTest,GameEvent,PythonScreen,GameNames,AndroidUI,Screen changed
 ```
 
 Everything from `GameRepository` down is MVVM's **Model**, which Google's guide splits into the data layer and
@@ -327,33 +338,35 @@ its data sources. The Python game is at the bottom, as the source of truth for t
 | View | `Stacked` | A `Column`, the top app bar first, then the board, and the `Controls` at the bottom, within thumb reach. When the game has failed, or is starting, a `Notice` says so in place of the board and the controls. The board is as large as fits both ways: the `Controls` are measured first, and the board gets at most the rest (`weight(1f, fill = false)`), at its own ratio (`aspectRatio(cols / rows)`, which takes the largest size of that ratio within the constraints) |
 | View | `SideBySide` | A `Row`: the board as tall as the space (`fillMaxHeight().aspectRatio(cols / rows, matchHeightConstraintsFirst = true)`), and beside it the top app bar and the `Controls`, so the board gets the rows a top app bar above it would take |
 | View | `Controls` | What goes under or beside the board: the `MessageArea`, then the `ModeSwitch`, then at the very bottom, where the thumb is, the `CommandPalette` on the left and the `DigitPad` on the right, each half the width |
-| View | `CommandPalette` | The game-play commands, two by two: Undo and Erase, then Rewind beside the `GuessToggle`, as Rewind takes back to the last guess. MVP 2 adds Next, Auto, Why and Tag. Like the rest of the screen, it shows the `SudokuUiState` and passes taps on as intents |
+| View | `CommandPalette` | The game-play commands, two by two: Undo and Erase, then Rewind beside the `GuessToggle`, as Rewind takes back to the last guess. Changed: a third row, the `TagToggle`*, whose other half is kept for Why (phase 4), as both are about the selected cell; Hint and Auto make a fourth (phase 3), and the pad's keys then stretch to the palette's height. Like the rest of the screen, it shows the `SudokuUiState` and passes taps on as intents |
 | View | `ModeSwitch` | A Material 3 segmented button (`SingleChoiceSegmentedButtonRow`), Setup \| Play, the component for picking one of a few options and showing which is picked. The selected segment is the mode the game last reported (`GameState.mode`), so the game stays the source of truth: a tap on the other segment is `onSwitchMode()`, and if the game refuses (Play with a conflict), the segment stays where it was |
-| View | `CommandButton` | One command, its icon with its label below, as sudoku apps show their tools, all in one Material 3 `TextButton`, so the whole of it can be tapped, and the tests and TalkBack find it by its label (the icon has no description of its own); the icons are Material Symbols vector drawables in `res/drawable`, as the overflow button's is. The palette has Undo (`undo`), Erase (`ink_eraser`) and Rewind (`fast_rewind`), and the `GuessToggle`. A command the mode doesn't offer is disabled (`enabled = false`, which TalkBack reads too), by `SudokuUiState.offers(action)`: Undo and Rewind in setup. "Nothing to undo" stays the game's own warning, as the game doesn't report whether there are moves |
+| View | `CommandButton` | One command, its icon with its label below, as sudoku apps show their tools, all in one Material 3 `TextButton`, so the whole of it can be tapped, and the tests and TalkBack find it by its label (the icon has no description of its own); the icons are Material Symbols vector drawables in `res/drawable`, as the overflow button's is. The palette has Undo (`undo`), Erase (`ink_eraser`), and Rewind (`fast_rewind`), and the `GuessToggle` and, added, the `TagToggle`*. A command the mode doesn't offer is disabled (`enabled = false`, which TalkBack reads too), by `SudokuUiState.offers(action)`: Undo and Rewind in setup. "Nothing to undo" stays the game's own warning, as the game doesn't report whether there are moves |
 | View | `GuessToggle` | The icon `question_mark` with the label Guess, laid out as the commands are, beside Rewind; while it is on, it is filled with the color scheme's `secondaryContainer`. Material 3 has no toggle with a label below its icon, so it is a `Column` that is `toggleable` as a whole (`role = Role.Switch`), which TalkBack and the tests read as on or off. It plays the part of sudoku apps' Notes pencil: on, the pad enters guesses (`GUESS`); off, values (`VALUE`). It shows `SudokuUiState.guessing`, and a tap is `onGuessToggled()`. It is disabled, and shown off, while the mode doesn't offer `GUESS` |
-| View | `GameColors` | `ui/theme/GameColors.kt`: the colors of the board and the messages, the terminal's, as they read on the theme's background (see The game's colors), as `GameColors.Light` and `GameColors.Dark`. It works out a cell's colors: `background(cell)`, the conflict's yellow, or the shade of its guess depth, else none, so the board shows through (a given's, too, with a lighter purple in the dark theme); and `value(cell)`, by its kind, or the conflict's red. The guess shades, `GUESS_SHADES` of them (8), are the same number in both, in even steps away from the board's own color, the last repeated for any deeper guess; `AndroidUI` gets their number, to warn as the terminal does when guesses go past the last |
-| View | `Board`, `Cell` | Each cell is drawn in `GameColors`' colors, with thin lines between the cells and thicker ones (`BLOCK_EDGE`) between the blocks; the selected cell has an outline in the color of what the pad enters (`SudokuUiState.entering`'s value color), inside its edges, and it and its related cells (`GameState.related`), taken together, are outlined in the same color by a band (`RELATED_OUTLINE`, 2 dp; the selected cell's own outline, `SELECTED_OUTLINE`, is 3 dp, so it stands out within it) just inside the grid's lines on their `SudokuUiState.outlined()` sides. The board draws the band over the cells (`drawWithContent`), so it runs unbroken across the lines between them, and the grid's lines stay as they are, so the blocks still read at a glance. A conflict's value is bold, as a given's is |
+| View | `TagToggle`* | New: the icon `sell` (Material's tag) with the label Tag, laid out and `toggleable` as the `GuessToggle` is, beside it in spirit but in the third row. Unlike Guess, it holds no state of its own: it shows whether the selected cell is tagged (`SudokuUiState.selectedTagged`), on and labeled Untag while it is, so selecting another cell updates it at once; a tap is `onTag()`, which tags or untags the selected cell, and the cell's corners, its small digits and the toggle change together once the game reports the cell. It is enabled whenever the mode offers `TAG`, in setup too |
+| View | `GameColors` | `ui/theme/GameColors.kt`: the colors of the board and the messages, the terminal's, as they read on the theme's background (see The game's colors), as `GameColors.Light` and `GameColors.Dark`. It works out a cell's colors: `background(cell)`, the conflict's yellow, or the shade of its guess depth, else none, so the board shows through (a given's, too, with a lighter purple in the dark theme); and `value(cell)`, by its kind, or the conflict's red. The guess shades, `GUESS_SHADES` of them (8), are the same number in both, in even steps away from the board's own color, the last repeated for any deeper guess; `AndroidUI` gets their number, to warn as the terminal does when guesses go past the last. Added: `tagged`*, the color of a tag's corners and of a tagged cell's small digits, the solved value's blue, as the terminal's lightskyblue; `GameColorsTest` checks it at 4.5:1, as small digits, on the board's own color, the only background an empty cell has, and the corners at 3:1, as a graphic, on every background a cell can have |
+| View | `Board`, `Cell` | Each cell is drawn in `GameColors`' colors, with thin lines between the cells and thicker ones (`BLOCK_EDGE`) between the blocks; the selected cell has an outline in the color of what the pad enters (`SudokuUiState.entering`'s value color), inside its edges, and it and its related cells (`GameState.related`), taken together, are outlined in the same color by a band (`RELATED_OUTLINE`, 2 dp; the selected cell's own outline, `SELECTED_OUTLINE`, is 3 dp, so it stands out within it) just inside the grid's lines on their `SudokuUiState.outlined()` sides. The board draws the band over the cells (`drawWithContent`), so it runs unbroken across the lines between them, and the grid's lines stay as they are, so the blocks still read at a glance. A conflict's value is bold, as a given's is. Changed: a cell the player tagged (`CellState.tagged`) has a small right-angled triangle, cut at 45°, in each of its four inside corners*, in `GameColors.tagged`, inside the related cells' band, whether it is empty or filled, as a tag stays whatever the cell's value; an empty cell's small digits are `SmallDigits`*. Each cell's semantics* add to its content description ("Row 3, column 8") a `stateDescription`: "tagged", and its marks, "must be 4 or 7", which TalkBack reads after the description, and again when it changes |
+| View | `SmallDigits`* | New, in place of `PossibleValues`: an empty cell's digits, each in its place of a 3x3 square (`DIGIT_ROWS`), in one of the states decided in `../CLAUDE.md` (An empty cell's small digits): a possible value small, in `onSurfaceVariant`; a mark bold, with a circle behind it. Those of a cell that looks tagged (`CellState.looksTagged`: tagged by the player, or treated as tagged by the settings, phase 2) are all in `GameColors.tagged`, which is also how a "must be" mark is told from a Snyder mark. Phase 2 adds the values removed as ruled out, red and struck through |
 | View | `DigitPad` | The nine digits, `FilledTonalButton`s in a 3x3 square, each in its place among a cell's small digits (`DIGIT_ROWS`, which both lay out), in the color of what they enter, as the selected cell's outline; a tap is `onDigit(digit)`. Each digit has the number of its places left (`SudokuUiState.left(digit)`) small below it, which TalkBack reads as "3 left" (the count's own content description, so it isn't a text a digit could be mistaken for). Once none are left, the digit is dimmed (to `DISABLED_ALPHA`, as a disabled button's content is) and the count is left out, but the button stays enabled, so the digit can still be entered, as a guess or to try it |
 | View | `MessageArea` | The status message in a Material 3 tonal `Surface`, colored by its kind (as the terminal colors it, successes and hints in the solved value's blue, everything else in yellow, from `GameColors`), always three lines of text tall (the text style's line height, so it follows the player's font size), so neither a blank message nor a long one moves the pad. A longer message scrolls inside it (`verticalScroll(rememberScrollState())`), from its top for each new message |
 | View | `GameTopBar` | A Material 3 `TopAppBar`, titled with the app's name (`R.string.app_name`, "Sudoku Solver", as on the splash and under the app's icon), whose one action is the overflow button (⋮, a Material Symbols vector drawable in `res/drawable`) opening a `DropdownMenu` with New puzzle, enabled once the game has started or failed. Whether the menu is open is kept in the composable (`remember`), as Google's guide on state hoisting allows for UI element state with no logic behind it; it closes on a rotation, as menus do. It is placed in the content, above the board or beside it, so it adds no window insets of its own (`windowInsets = WindowInsets(0.dp)`): the `Scaffold` has already padded the content clear of the system bars |
 | View | `ConfirmDialog` | The game's yes/no question, an `AlertDialog` with Yes and No |
 | View | `InformDialog` | An `AlertDialog` with the game's message and one button, OK. A warning is titled "Warning", and the text has its kind's color, as on the status line. Tapping outside the dialog, or Back, counts as OK, since the game only waits until the message has been seen |
 | View | `NewPuzzleDialog` | An `AlertDialog`, "Start a new puzzle? The one in progress will be lost.", with Start new and Cancel; shown while `SudokuUiState.askingNewPuzzle` |
-| ViewModel | `SudokuViewModel` | `uiState` combines `repository.state` with the screen's own state (whether New puzzle is asking, and the `next` route) into `SudokuUiState`, `.stateIn(viewModelScope, WhileSubscribed(5 s))`; each intent is `viewModelScope.launch { repository.act(...) }`; `onStopped()` asks the repository to save the game; `factory(layout)` gets the game on that layout, and the layouts' repository, from the app's container. `onNewPuzzle()` asks first when the board has values, else goes on at once; once the player goes on (`onNewPuzzleAnswer(true)`), it ends the game with `FORCE_QUIT` (unless the game has failed, when it has already ended), reads the layouts, waits for the game to end, and sets `next` to `Route.toStart(layouts)`: with the auto-save gone, that is the picker, or a new game on the only layout. `onInformed()` gives the game the player's OK, as `repository.answer(true)`. `onUndo()`, `onRewind()` and `onErase()` act `UNDO`, `REWIND` and `DEL`. Whether Guess is on is kept in a `MutableStateFlow`, combined into `uiState` with the rest: `onGuessToggled()` flips it, and `onDigit()` acts `GUESS` while `guessing`, else `VALUE`. It is one-shot, like Shift: a digit and every command (`command()`: Undo, Rewind, Erase, the mode switch, and New puzzle) turn it off, a tap on a cell doesn't; and as the ViewModel's, it stays on through a rotation. The digits left are derived from the state it already produces |
-| ViewModel | `SudokuUiState` | The game's state, plus what the screen works out from it: the mode switch, `canStartNew` (the game has started or failed), `askingNewPuzzle`, and `next`, the route that replaces the game, null until a new puzzle has been asked for and the game has ended. `offers(action)`, whether the mode offers the action, for the commands' enabled state; and `guessOn` with `guessing`: Guess is on, and the mode offers `GUESS`. `entering`, the kind of value the pad enters: a given (`INITIAL`) in setup, a `GUESS` while guessing, else a `TYPED` value; the pad and the outlines take its color. `outlined(position)`, the sides of a cell along which the selected cell and its related cells are outlined together: those of a cell among them that face one that isn't, or the board's edge; none for a cell that isn't. `left(digit)`, how many places the digit has left: one in each row of the board, less the cells holding it, whatever their kind or conflict, and never fewer than none. It is derived from `game.cells`, not kept, so it always matches the board |
-| ViewModel | `SudokuIntents` | What the player can do on the screen: a tap on a cell or a digit, the commands, the Guess toggle, the mode switch, the dialogs' answers, and New puzzle |
-| Data source | `GameAction`, `GameMode`, `Conflict` | `GameNames.kt`: the game's names, as Kotlin enums. `GameAction` is the game's actions the app uses: `FORCE_QUIT` stops the game at once, without the game's own "Really quit?". `GameMode` is the game's modes, `SETUP` and `PLAY` (`game/actions.py`'s `Mode`), which the mode switch picks its segment by. `Conflict`, a cell's conflict mark (`game/cell_attrs.py`): `CONFLICTING`, the value just entered clashes with a related cell, `CONFLICTED`, a value it clashes with, or `NONE` |
+| ViewModel | `SudokuViewModel` | `uiState` combines `repository.state` with the screen's own state (whether New puzzle is asking, and the `next` route) into `SudokuUiState`, `.stateIn(viewModelScope, WhileSubscribed(5 s))`; each intent is `viewModelScope.launch { repository.act(...) }`; `onStopped()` asks the repository to save the game; `factory(layout)` gets the game on that layout, and the layouts' repository, from the app's container. `onNewPuzzle()` asks first when the board has values, else goes on at once; once the player goes on (`onNewPuzzleAnswer(true)`), it ends the game with `FORCE_QUIT` (unless the game has failed, when it has already ended), reads the layouts, waits for the game to end, and sets `next` to `Route.toStart(layouts)`: with the auto-save gone, that is the picker, or a new game on the only layout. `onInformed()` gives the game the player's OK, as `repository.answer(true)`. `onUndo()`, `onRewind()` and `onErase()` act `UNDO`, `REWIND` and `DEL`; added, `onTag()`* acts `TAG`, a `command()` like them. Whether Guess is on is kept in a `MutableStateFlow`, combined into `uiState` with the rest: `onGuessToggled()` flips it, and `onDigit()` acts `GUESS` while `guessing`, else `VALUE`. It is one-shot, like Shift: a digit and every command (`command()`: Undo, Rewind, Erase, Tag*, the mode switch, and New puzzle) turn it off, a tap on a cell doesn't; and as the ViewModel's, it stays on through a rotation. The digits left are derived from the state it already produces |
+| ViewModel | `SudokuUiState` | The game's state, plus what the screen works out from it: the mode switch, `canStartNew` (the game has started or failed), `askingNewPuzzle`, and `next`, the route that replaces the game, null until a new puzzle has been asked for and the game has ended. `offers(action)`, whether the mode offers the action, for the commands' enabled state; and `guessOn` with `guessing`: Guess is on, and the mode offers `GUESS`. `entering`, the kind of value the pad enters: a given (`INITIAL`) in setup, a `GUESS` while guessing, else a `TYPED` value; the pad and the outlines take its color. `outlined(position)`, the sides of a cell along which the selected cell and its related cells are outlined together: those of a cell among them that face one that isn't, or the board's edge; none for a cell that isn't. `left(digit)`, how many places the digit has left: one in each row of the board, less the cells holding it, whatever their kind or conflict, and never fewer than none. It is derived from `game.cells`, not kept, so it always matches the board. Added: `selectedTagged`*, whether the player has tagged the selected cell, for the `TagToggle`, derived in the same way |
+| ViewModel | `SudokuIntents` | What the player can do on the screen: a tap on a cell or a digit, the commands (added: `onTag()`*), the Guess toggle, the mode switch, the dialogs' answers, and New puzzle |
+| Data source | `GameAction`, `GameMode`, `Conflict` | `GameNames.kt`: the game's names, as Kotlin enums. `GameAction` is the game's actions the app uses: `FORCE_QUIT` stops the game at once, without the game's own "Really quit?"; added, `TAG`*, which tags the selected cell or untags it, in either mode (the game's `m`). `GameMode` is the game's modes, `SETUP` and `PLAY` (`game/actions.py`'s `Mode`), which the mode switch picks its segment by. `Conflict`, a cell's conflict mark (`game/cell_attrs.py`): `CONFLICTING`, the value just entered clashes with a related cell, `CONFLICTED`, a value it clashes with, or `NONE` |
 | Data layer | `GameRepository` | The one way to the game, in an app-long scope: `state = events.runningFold(GameState()) { s, e -> s.after(e) }.stateIn(scope, Eagerly)`; `act()` and `answer()` run on `Dispatchers.IO`, one at a time, so they keep their order. `save()` doesn't wait: it launches the save in the app-long scope, on the same one-at-a-time dispatcher, so it isn't canceled when Back clears the ViewModel right after `ON_STOP`, and it comes after the actions already made |
 | Data layer | `GameState` | Only what the game reported; `after(event)` works out each event's effect; including `GameEvent.Failed`, which sets `failure`, the reason the game stopped. `failure` is kept apart from `isOver`, since the screen shows why the game failed, and New puzzle doesn't end a failed game again; `hasEnded` is either. `dialogs` are the dialogs the game is waiting on, a `GameDialog.Confirm(question)` or a `GameDialog.Inform(message)`, the newest last. `Asked` and `Informed` add one, and `Answered` takes the newest off. It is a list, not one dialog, because a dialog can open while another waits: a save that fails while a dialog waits warns in a dialog of its own, and once that is answered the screen shows the first again. `dialog` is the newest, or null. `mode` is a `GameMode`, null until the game reports one. `related`, the cells related to the selected one, as the game reported them with it |
 | Data source | `Game` | The interface: `events: Flow<GameEvent>`, `act()`, `answer()`, `save()` |
-| Data source | `GameEvent` | What the game reports (`Started`, `CellChanged`, `Over`, ...), with the related cells in `Selected` and a cell's `conflict` in its `CellState`, and `Failed(reason)`: the game has stopped on an error, while starting or later, and its flow ends. `Informed(message)`: the game shows the message, and waits until the player has seen it; `Answered` ends either kind of dialog. `ModeChanged` carries a `GameMode` |
+| Data source | `GameEvent` | What the game reports (`Started`, `CellChanged`, `Over`, ...), with the related cells in `Selected` and a cell's `conflict` in its `CellState`, and, added, its `marks`*, whether the player `tagged`* it, and whether it `looksTagged`* (tagged by the player, or treated as tagged by the settings), and `Failed(reason)`: the game has stopped on an error, while starting or later, and its flow ends. `Informed(message)`: the game shows the message, and waits until the player has seen it; `Answered` ends either kind of dialog. `ModeChanged` carries a `GameMode` |
 | Data source | `PythonGame` | The real game, on the layout named, auto-saved to the file it is given, and told how many shades of gray the screen has for guesses, which it passes on to `AndroidUI`: `events = callbackFlow { ... }` starts the game thread, on the board from `Catalog.board(layout)` (with Python started by `AppPython`), and ends when the game is over; `act()` and `save()` call `AndroidUI` through Chaquopy. Any error that reaches it, in setting up or in play, is reported as `GameEvent.Failed`, so the app never waits on a game that can't start or no longer answers (an error in one of the player's actions doesn't reach it: `AndroidUI` catches that, and play goes on) |
-| Data source | `PythonScreen` | What Python calls (`showCell()`, `askConfirm()`, `questionAnswered()`, ...), turned into `GameEvent`s. `showCell()` takes the cell's conflict by its game name, and `showSelected()` the related cells, as `[row, col]` pairs. `modeChanged()` maps the mode's name to a `GameMode`, as it maps the actions' names to `GameAction`s |
+| Data source | `PythonScreen` | What Python calls (`showCell()`, `askConfirm()`, `questionAnswered()`, ...), turned into `GameEvent`s. `showCell()` takes the cell's conflict by its game name, and, added, its marks*, whether the player tagged it*, and whether it looks tagged*; `showSelected()` the related cells, as `[row, col]` pairs. `modeChanged()` maps the mode's name to a `GameMode`, as it maps the actions' names to `GameAction`s |
 | Data source | `FakeGame` | A stand-in for tests: reports the events it is given, records the actions and the saves |
-| View test | `SudokuScreenTest` | Compose UI tests of `SudokuScreen` (see Testing the screen), each showing the screen with a `SudokuUiState` it makes, and checking what the player sees and which intents a tap calls |
+| View test | `SudokuScreenTest` | Compose UI tests of `SudokuScreen` (see Testing the screen), each showing the screen with a `SudokuUiState` it makes, and checking what the player sees and which intents a tap calls. Added*: the `TagToggle` shows the selected cell's tag, as Tag or Untag, and a tap on it is `onTag()`; a tagged cell's state description gives its tag and marks, as TalkBack reads it |
 | View test | `RecordingIntents` | `SudokuIntents` that record each call, for the tests to check, as `FakeGame` records the actions |
-| Python | `Screen` | `ui/android/screen.py`: the screen as `AndroidUI` sees it, which `PythonScreen` implements. `questionAnswered()` ends a `confirm()` or an `inform()`. `showCell()`'s `conflict` is a `CellAttrs` conflict mark, or "", and `showSelected()`'s `related` the related cells |
-| Python | `AndroidUI` | The port's adapter (`ui/android/`); it shows a cell's conflict mark as it is, and the selected cell with its related cells (`game.related_cells()`): `act()` and `save()` → one requests queue → `play()`, so a save never lands in the middle of a move; an action goes to `puzzle.handle()`, a save to `AutoSave`. `play()` has `AutoSave` restore the game first, and forget it once the game is over; `confirm()` waits for `answer()`, then reports `questionAnswered()`. `inform()` does the same: it has the screen show the message (`showInform()`), waits for the OK, then reports `questionAnswered()`. A broken action is reported through `inform()`, as the terminal waits for a key, not on the status line. `answer()` puts an `Answer` on the one requests queue, and a dialog's wait takes requests off it, as `play()` does, until one ends it; the actions it holds are kept for `play()`, which carries them out first, in order. `play()` keeps the game it plays, so a wait can save it. `guess_depth_changed()` warns through `inform()` when guesses go from within the screen's shades of gray to deeper than the last, with the terminal's words, "No more shades of gray left - repeating last shade."; like any `inform()`, it waits for the OK. `switching_to(mode)` tells the game how the player switches to the mode, for its warnings: "tap Setup to go back to setup", "tap Play to start playing", where the terminal says ESC |
+| Python | `Screen` | `ui/android/screen.py`: the screen as `AndroidUI` sees it, which `PythonScreen` implements. `questionAnswered()` ends a `confirm()` or an `inform()`. `showCell()`'s `conflict` is a `CellAttrs` conflict mark, or ""; added, its `marks`*, the digits the cell shows as marks (none in setup), `tagged`*, whether the player tagged it (`cell.is_tagged()`), and `looksTagged`*, whether it looks tagged (`cell.looks_tagged()`): the two differ once the settings treat every cell as tagged (phase 2). `showSelected()`'s `related` the related cells |
+| Python | `AndroidUI` | The port's adapter (`ui/android/`); it shows a cell's conflict mark as it is, and, added, its marks (`cell.marks()`)*, whether the player tagged it (`cell.is_tagged()`)* and whether it looks tagged (`cell.looks_tagged()`)*, and the selected cell with its related cells (`game.related_cells()`): `act()` and `save()` → one requests queue → `play()`, so a save never lands in the middle of a move; an action goes to `puzzle.handle()`, a save to `AutoSave`. `play()` has `AutoSave` restore the game first, and forget it once the game is over; `confirm()` waits for `answer()`, then reports `questionAnswered()`. `inform()` does the same: it has the screen show the message (`showInform()`), waits for the OK, then reports `questionAnswered()`. A broken action is reported through `inform()`, as the terminal waits for a key, not on the status line. `answer()` puts an `Answer` on the one requests queue, and a dialog's wait takes requests off it, as `play()` does, until one ends it; the actions it holds are kept for `play()`, which carries them out first, in order. `play()` keeps the game it plays, so a wait can save it. `guess_depth_changed()` warns through `inform()` when guesses go from within the screen's shades of gray to deeper than the last, with the terminal's words, "No more shades of gray left - repeating last shade."; like any `inform()`, it waits for the OK. `switching_to(mode)` tells the game how the player switches to the mode, for its warnings: "tap Setup to go back to setup", "tap Play to start playing", where the terminal says ESC |
 | Python | `Request`, `Act`, `Save`, `Answer` | `ui/android/requests.py`, what the requests queue holds. Each says what it does in play (`in_play(game)`) and while a dialog waits (`while_waiting(game, held)`, which returns the answer once one ends the wait, else None). `Act` (the player's action) is carried out in play, and held while a dialog waits. `Save` is carried out at once either way, so a save at `ON_STOP` isn't lost behind an open dialog. `Answer(yes)` ends the wait with the player's answer; in play it is dropped, as no dialog waits for it (a second tap on OK). A new kind of request is a new class, with `play()` and the wait unchanged. Saving in a wait is safe because the game asks and informs only before or after a change to the puzzle, never in the middle of one |
 | Python | `AutoSave` | `ui/android/auto_save.py`: the game in progress, in the file it is given, read and written through `SaveFile`. `restore()` restores the file's puzzle into the game, or warns why it can't (damaged, from a newer version, or on another layout) and leaves the file alone; `save()` writes the game when the board has values; `forget()` deletes the file once the game is over. A file it couldn't read is overwritten only once the player has something to save, and is never deleted, so the player can still install a newer version or keep the file |
 | Python | `SaveFile` | The game's save files (`game/save_file.py`), the same format as on the PC |
@@ -404,6 +417,35 @@ sequenceDiagram
 ```
 
 The related cells are the game's to say, as in other layouts a block need not be a regular 3x3 box.
+
+### Tagging a cell
+
+New in phase 1*: the Tag toggle, while playing, on the selected empty cell, which isn't tagged yet.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as SudokuScreen<br/>(UI thread)
+    participant UI as AndroidUI<br/>(game thread)
+    participant P as Puzzle<br/>(game thread)
+    participant C as Cell, through its block and the board<br/>(game thread)
+    participant PS as PythonScreen<br/>(game thread)
+
+    S->>UI: onTag(): act("tag"), through the ViewModel and the repository
+    UI->>P: handle(TAG)
+    P->>C: tag_(): set_tagged(True) on the selected cell
+    C->>UI: cell_changed(cell): tagged, no marks yet
+    UI->>PS: showCell(..., marks=[], tagged=True, looksTagged=True)
+    P->>C: handle() refreshes the marks: refresh_marks(setting, ruled out)
+    C->>UI: cell_changed(cell): what it must be, say 4 and 7
+    UI->>PS: showCell(..., marks=[4, 7], tagged=True, looksTagged=True)
+    PS-->>S: GameEvent.CellChanged, through the repository and the ViewModel
+    Note over S: at once: the toggle on, reading Untag, the corners in blue,<br/>SmallDigits in the tagged blue, 4 and 7 bold and circled,<br/>and the stateDescription "tagged, must be 4 or 7"
+```
+
+The game works out the marks; the app only shows them. In setup, the cell is tagged but shows no marks, as the
+game refreshes them only while playing; a second tap, on Untag, untags it. Neither Undo nor Rewind changes a tag.
+The toggle, the corners and the small digits change together, as all three are drawn from the same `CellState`.
 
 ### One tap, end to end: entering 5 in the selected cell
 
@@ -829,9 +871,6 @@ flowchart LR
     Release -- "app-release.apk" --> GitHub["a GitHub Release, tagged mvp1"]
     GitHub -- "downloaded, installed" --> Phones["anyone's phone"]
 
-    classDef new fill:#15803d,stroke:#86efac,stroke-width:2px,color:#ffffff
-    class GitHub,Phones new
-
 ```
 
 - **Build types.** Each build is of a build type, which says how the same sources are built
@@ -902,7 +941,7 @@ flowchart LR
   Each new version needs a higher `versionCode`, or Android refuses to replace the one installed; `versionName` is
   what Settings shows.
 
-- **A GitHub Release**, added: a git tag (`mvp1`) with the signed `app-release.apk` attached, the app's public
+- **A GitHub Release**: a git tag (`mvp1`) with the signed `app-release.apk` attached, the app's public
   download outside the Play Store. Installing it is sideloading: the phone asks to let the browser or Files app
   "Install unknown apps", and Play Protect may warn about an app it hasn't seen
   ([Alternative distribution](https://developer.android.com/studio/publish#publishing-unknown)).

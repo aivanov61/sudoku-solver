@@ -288,11 +288,12 @@ when done.
 
   A configuration screen built from the game's `ConfigOption`s.
 
-  The game's help in the top app bar's menu, beyond MVP 1's How to play: the solving help, tags and marks.
+  The game's help in the top app bar's menu, beyond MVP 1's How to play: the solving help, tags and marks. A long
+  tap on a control explains it, leading into that help.
 
   An on-screen guide, on for the first game, that walks the player through what to tap to set up and play, in the
-  message area. It can be switched off or back on, and stays as set across games until the app is uninstalled
-  (an app-only setting, in DataStore).
+  message area. It can be switched off or back on from the menu, and stays as set across games until the app is
+  uninstalled (an app-only setting, in DataStore).
 
 - **MVP 3, more puzzles and games:** a list of saved games (new, resume, delete), and sharing save files with
   the PC.
@@ -322,6 +323,37 @@ Each phase is one Android concept. **Pair** marks the phases Tony writes himself
 | 10c | Pushing screens onto the back stack; Up versus Back | How to play and About (the app's version and the copyright) in the top app bar's menu, each a screen of its own |
 | 10d | Derived UI state, continued | Finishing touches from playing it: warnings that name the app's controls rather than the terminal's keys, typed values green and guesses orange (in the terminal too), the related cells outlined rather than tinted, a 3x3 pad beside the commands, Rewind beside Guess |
 | 10e | An Android project's README: what to install, how to build, and how to put the app on a phone | `android/README.md`, like the repository's own `README.md`, for the Android app in place of the terminal; tag `mvp1` |
+
+### MVP 2's phases (planned 2026-11-28)
+
+The game already does all of MVP 2 (`game/` doesn't change); the adapter passes on what it now leaves out. The
+order follows what each phase needs: the settings screen makes Snyder marks and the ruled-out values reachable,
+`w` needs both the ruled-out values and the highlights, and the guide comes last so it covers every feature.
+
+MVP 2 is taken at a slower pace. **Candidate** marks the phases and steps that suit pair programming: at the start
+of each, ask Tony whether he pairs on it (he expects to pair on most).
+
+| # | Concept | What it brings |
+|---|---|---|
+| 1 | Accessibility through Compose semantics (`contentDescription`, `stateDescription`) (**candidate**) | The Tag toggle in the palette's third row, following the selected cell (Untag while it is tagged; a command, so it turns Guess off); a blue triangle in each inside corner of a cell the player tagged; a tagged cell's small digits in the solved blue, its marks bold with a circle behind them (see Design decisions); TalkBack reads a cell's tag and marks |
+| 2 | Lists and selection controls (Material 3 `ListItem`, `RadioButton`, `selectableGroup`); a screen that hands back a result | 2a: `configure()` waits for an answer that carries the choices (a new `Request`; saves are carried out meanwhile, as in 7b). 2b (**candidate**): the Settings screen in the menu, built from the `ConfigOption`s, each choice with its note, `{key}` named as the app's control, Back cancels. 2c (**candidate**): the ruled-out values red and struck through, a cell's remaining values yellow once it has lost some |
+| 3 | Compose performance: stable, immutable state and skipped recomposition | 3a: Hint (`n`) and Auto (`a`) in the palette's fourth row. 3b: the highlights (a house outlined in yellow, digits yellow where they can go and red where they can't, the missing value white on red) |
+| 4 | Back handling (`NavigationBackHandler`, predictive back) (**candidate**) | Why (`w`): the steps in the message area with previous, next and Done, the selected cell following the step, Back stepping back or ending the walk; the game hears only that it is done |
+| 5 | Lazy lists (`LazyColumn`, sticky headers); tooltips (Material 3 `TooltipBox`, `RichTooltip`) | 5a (**candidate**): How to play becomes Help, in sections: playing, the solving help, tags and marks. 5b (**candidate**): a long tap on a control explains it in a rich tooltip, whose "More" opens Help at its section (what each explains is sketched then) |
+| 6 | Jetpack DataStore; combining two sources of truth (`combine`) | 6a (**candidate**): `GuideRepository` over DataStore, and the guide's switch, "Show guide", a checked item in the top app bar's menu (an app-only setting, so not in the game's Settings screen, and never in the save file). 6b: the on-screen guide, on for the first game, saying in the message area what to tap next, worked out from the game's state |
+| 7 | App updates: `versionCode` and `versionName`, installing over 1.0 with the same key so the saved game is kept | The README updated, tag `mvp2`, the GitHub Release "Sudoku Solver 2.0" |
+
+Decided while planning:
+
+- **The palette grows to four rows of two**, beside the pad, whose keys stretch to the same height: Undo and Erase,
+  Rewind and Guess, Tag and Why (about the selected cell), Hint and Auto (the solver).
+- **How to play grows with each phase**, which adds its own paragraph, so it never lags behind; phase 5 organizes it
+  into sections.
+- **The Settings screen is the game's own** (`configure()`'s options, kept in the save file), opened from the top
+  app bar's menu. App-only settings, such as the guide's switch, stay out of it: one screen, one source of truth.
+- **A long tap explains a control** (Tony's idea), as Material 3 does for icon buttons, with a tooltip rather than
+  a screen of its own, so the player stays on the game; the tooltip leads into Help for more.
+- Tony tries MVP 2 on his phone once phases 1 to 6 are done, before phase 7.
 
 Branches are named `mvp<n>-phase<m>-<topic>`, e.g. `mvp1-phase1-data-layer`.
 
