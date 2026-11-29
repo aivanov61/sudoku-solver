@@ -26,12 +26,16 @@ class Screen(Protocol):
     never holds on to the game's objects; it turns each call into a typed event for the app's view model.
     """
 
-    def showCell(self, row: int, col: int, value: int, kind: str, conflict: str, depth: int, possible: list[int], edges: list[str]) -> None:
+    def showCell(
+        self, row: int, col: int, value: int, kind: str, conflict: str, depth: int, possible: list[int],
+        marks: list[int], tagged: bool, looksTagged: bool, edges: list[str],
+    ) -> None:
         """
         Show the cell as it is now: its value (0 for none), how the value got there (a CellAttrs primary attribute,
         "" for a typed value or none), its conflict mark (a CellAttrs conflict attribute, "" for none), the guess
-        depth it was entered at (0 for none), the possible values it shows, and which of its sides are block edges
-        (Border's names)
+        depth it was entered at (0 for none), the possible values it shows, its marks (what it must be once tagged,
+        or else its Snyder marks), whether the player tagged it, whether it looks tagged (tagged, or treated as
+        tagged by the settings), and which of its sides are block edges (Border's names)
         """
         ...
 

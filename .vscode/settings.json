@@ -14,6 +14,15 @@
     "cSpell.words": [
         "valueinfo"
     ],
-    "workbench.editorAssociations": { "*.md": "default", "*.markdown": "default" }
+    "workbench.editorAssociations": { "*.md": "default", "*.markdown": "default" },
+    "files.eol": "\r\n",
+    "[python]": {
+        "editor.defaultFormatter": "ms-python.black-formatter",
+        "editor.formatOnSave": false,
+        "editor.formatOnPaste": false,
+        "editor.formatOnType": false,
+        "editor.rulers": [150]
+    },
+    "black-formatter.args": ["--line-length", "150"]
 }
 

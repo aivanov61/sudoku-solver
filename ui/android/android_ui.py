@@ -138,7 +138,11 @@ class AndroidUI:
         conflict = self.__attr_among(attrs, CellAttrs.CONFLICT_ATTRS)
         depth = next((attr["depth"] for attr in attrs if isinstance(attr, dict)), 0)
         possible = sorted(cell.shown_possible())
-        self.__screen.showCell(cell.row, cell.col, cell.value() or 0, kind, conflict, depth, possible, self.__edges(cell.borders))
+        marks = list(cell.marks())
+        self.__screen.showCell(
+            cell.row, cell.col, cell.value() or 0, kind, conflict, depth, possible,
+            marks, cell.is_tagged(), cell.looks_tagged(), self.__edges(cell.borders),
+        )
 
     def mode_changed(self, mode: Mode, actions: tuple[Action, ...]) -> None:
         self.__screen.modeChanged(mode.value, [action.value for action in actions])

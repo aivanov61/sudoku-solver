@@ -20,6 +20,7 @@ from unittest.mock import call, MagicMock, patch
 
 from game.actions import Action, Mode, OFFERED_ACTIONS
 from game.cell_attrs import CellAttrs
+from game.marks_setting import MarksSetting
 from game.puzzle import Puzzle
 from game.puzzles.board_3x3 import Board3x3
 from game.tests.recording_ui import RecordingUI
@@ -141,21 +142,21 @@ class TestAndroidUI(TestCase):
         Puzzle(board, RecordingUI())
         board.cell(0, 0).set(5, (CellAttrs.INITIAL,))
         self.ui.cell_changed(board.cell(0, 1))
-        self.screen.showCell.assert_called_with(0, 1, 0, "", "", 0, [1, 2, 3, 4, 6, 7, 8, 9], ["top"])
+        self.screen.showCell.assert_called_with(0, 1, 0, "", "", 0, [1, 2, 3, 4, 6, 7, 8, 9], [], False, False, ["top"])
 
     def test_a_filled_cell_is_shown_with_its_value_kind_and_block_edges(self):
         board = Board3x3()
         Puzzle(board, RecordingUI())
         board.cell(0, 0).set(5, (CellAttrs.INITIAL,))
         self.ui.cell_changed(board.cell(0, 0))
-        self.screen.showCell.assert_called_with(0, 0, 5, CellAttrs.INITIAL, "", 0, [], ["top", "left"])
+        self.screen.showCell.assert_called_with(0, 0, 5, CellAttrs.INITIAL, "", 0, [], [], False, False, ["top", "left"])
 
     def test_a_cell_is_shown_with_its_conflict_and_guess_depth(self):
         board = Board3x3()
         Puzzle(board, RecordingUI())
         board.cell(8, 8).set(3, (CellAttrs.GUESS, CellAttrs.CONFLICTING, {"depth": 2}))
         self.ui.cell_changed(board.cell(8, 8))
-        self.screen.showCell.assert_called_with(8, 8, 3, CellAttrs.GUESS, CellAttrs.CONFLICTING, 2, [], ["right", "bottom"])
+        self.screen.showCell.assert_called_with(8, 8, 3, CellAttrs.GUESS, CellAttrs.CONFLICTING, 2, [], [], False, False, ["right", "bottom"])
 
     def test_a_cell_a_value_clashes_with_is_shown_as_conflicted(self):
         board = Board3x3()
@@ -185,6 +186,25 @@ class TestAndroidUI(TestCase):
     def test_switching_modes_is_a_tap_on_the_mode_switch(self):
         self.assertEqual(self.ui.switching_to(Mode.SETUP), "tap Setup to go back to setup")
         self.assertEqual(self.ui.switching_to(Mode.PLAY), "tap Play to start playing")
+
+    def test_a_cell_the_player_tagged_is_shown_tagged_and_looking_tagged(self):
+        board = Board3x3()
+        board.cell(0, 0).set_tagged(True)
+        self.ui.cell_changed(board.cell(0, 0))
+        self.assertEqual(self.screen.showCell.call_args.args[8:10], (True, True))  # tagged, looksTagged
+
+    def test_a_tagged_empty_cell_is_shown_with_what_it_must_be_while_playing(self):
+        board, puzzle = self.__playing_with_4_possible_only_in_column_6_of_row_0()
+        puzzle.handle(Action.SELECT, position=(0, 6))
+        puzzle.handle(Action.TAG)
+        self.ui.cell_changed(board.cell(0, 6))
+        self.assertEqual(self.screen.showCell.call_args.args[7:10], ([4], True, True))  # marks, tagged, looksTagged
+
+    def test_a_cell_treated_as_tagged_looks_tagged_without_being_tagged(self):
+        board = Board3x3()
+        board.cell(0, 6).refresh_marks(MarksSetting(whole_puzzle=MarksSetting.MUST_BE))
+        self.ui.cell_changed(board.cell(0, 6))
+        self.assertEqual(self.screen.showCell.call_args.args[8:10], (False, True))  # tagged, looksTagged
 
     # Messages
 
@@ -311,6 +331,15 @@ class TestAndroidUI(TestCase):
                 self.ui.guess_depth_changed(depth)
 
         return deepen
+
+    def __playing_with_4_possible_only_in_column_6_of_row_0(self):
+        """Return a board and puzzle that are playing, where 4 can go only in column 6 of row 0"""
+        board = Board3x3()
+        puzzle = Puzzle(board, RecordingUI())
+        for row, col, value in ((0, 0, 1), (0, 1, 2), (0, 2, 3), (0, 3, 5), (0, 4, 6), (0, 5, 7), (4, 7, 4), (6, 8, 4)):
+            board.cell(row, col).set(value, (CellAttrs.INITIAL,))
+        puzzle.handle(Action.PLAY)
+        return board, puzzle
 
     def __dialog_calls(self):
         """The screen's calls that open or end a dialog, in order"""
